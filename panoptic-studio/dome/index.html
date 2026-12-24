@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walk Through the Panoptic Studio</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8f9193;
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif; color: #f2f2f2; }
+  canvas#view { display: block; width: 100vw; height: 100vh; outline: none; cursor: grab; touch-action: none; }
+  canvas#view.dragging { cursor: grabbing; }
+  .panel { position: fixed; background: rgba(18, 20, 23, 0.78); border-radius: 10px; padding: 12px 14px;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #title { top: 14px; left: 14px; max-width: 330px; }
+  #title h1 { margin: 0 0 2px; font-size: 17px; font-weight: 600; }
+  #title p { margin: 0; color: #c9ccd1; font-size: 12.5px; }
+  #dims { margin-top: 9px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,0.14); font-size: 12.5px; }
+  #dims table { border-collapse: collapse; }
+  #dims td { padding: 1px 0; vertical-align: top; }
+  #title #ref { margin-top: 7px; font-size: 12px; }
+  #title #ref a { color: inherit; }
+  #dims td:first-child { color: #c9ccd1; padding-right: 12px; white-space: nowrap; }
+  #dims td:last-child { font-variant-numeric: tabular-nums; font-weight: 600; }
+  #hud { top: 14px; right: 14px; font-size: 12.5px; min-width: 190px; }
+  #hud table { border-collapse: collapse; width: 100%; }
+  #hud td { padding: 1px 0; }
+  #hud td:first-child { color: #c9ccd1; padding-right: 14px; }
+  #hud td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  #help { bottom: 70px; left: 14px; font-size: 12.5px; }
+  #help table { border-collapse: collapse; }
+  #help td { padding: 2px 0; vertical-align: top; }
+  #help td:first-child { padding-right: 12px; white-space: nowrap; }
+  kbd { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 4px; text-align: center;
+    background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22); font: inherit; font-size: 11.5px; }
+  #views { bottom: 14px; left: 14px; display: flex; gap: 6px; padding: 8px; }
+  button { font: inherit; font-size: 12.5px; color: #f2f2f2; background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.22); border-radius: 7px; padding: 6px 10px; cursor: pointer; }
+  button:hover { background: rgba(255,255,255,0.22); }
+  button:focus-visible { outline: 2px solid #8ec5ff; outline-offset: 1px; }
+  #credit { position: fixed; bottom: 14px; right: 14px; max-width: calc(100vw - 420px); text-align: right; font-size: 11px;
+    color: rgba(20, 22, 25, 0.82); }
+  #credit a { color: inherit; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #8f9193; color: #17191c; font-size: 15px; z-index: 5; }
+  .hidden { display: none !important; }
+  @media (max-width: 760px) { #help, #credit { display: none; } #title { max-width: 240px; } }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D walk-through of the Panoptic Studio dome. Use W A S D to move and the arrow keys to look around."></canvas>
+
+<div id="loading">Loading the dome model…</div>
+
+<div id="title" class="panel">
+  <h1>Walk Through the Panoptic Studio</h1>
+  <p>A real-scale 3D model of the CMU Panoptic Studio dome.</p>
+  <p id="ref">Joo et al., <a href="https://jhugestar.github.io/panoptic-studio" target="_blank" rel="noopener">Panoptic Studio</a>, TPAMI 2017.</p>
+  <div id="dims">
+    <table>
+      <tr><td>PI</td><td>Prof. Yaser Sheikh</td></tr>
+      <tr><td>In operation</td><td>2012 – 2022</td></tr>
+      <tr><td>Location</td><td>Newell-Simon Hall B510, Carnegie Mellon University, Pittsburgh</td></tr>
+      <tr><td>Radius</td><td>2.7 m</td></tr>
+      <tr><td>Height</td><td>4.1 m</td></tr>
+      <tr><td>VGA cameras</td><td>480</td></tr>
+      <tr><td>HD cameras</td><td>31</td></tr>
+      <tr><td>Kinects</td><td>10</td></tr>
+      <tr><td>Microphones</td><td>23</td></tr>
+      <tr><td>Projectors</td><td>5</td></tr>
+      <tr><td>Machines</td><td>48</td></tr>
+      <tr><td>Storage</td><td>2 petabytes</td></tr>
+    </table>
+  </div>
+</div>
+
+<div id="hud" class="panel">
+  <table>
+    <tr><td>Eye height</td><td id="h-eye"></td></tr>
+    <tr><td>From center</td><td id="h-center"></td></tr>
+    <tr><td>Surface ahead</td><td id="h-ahead"></td></tr>
+  </table>
+</div>
+
+<div id="help" class="panel">
+  <table>
+    <tr><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></td><td>Walk</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Look around</td></tr>
+    <tr><td><kbd>R</kbd> <kbd>F</kbd></td><td>Raise / lower your eyes</td></tr>
+    <tr><td><kbd>Shift</kbd></td><td>Move faster</td></tr>
+    <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>Outside / inside / from above</td></tr>
+    <tr><td>Drag</td><td>Orbit around the dome center</td></tr>
+    <tr><td>Scroll</td><td>Zoom (from above)</td></tr>
+    <tr><td><kbd>G</kbd> <kbd>P</kbd> <kbd>H</kbd></td><td>Rulers / person / this help</td></tr>
+  </table>
+</div>
+
+<div id="credit">
+  3D model by Wonjun Choi, <a href="https://daehyeopkim.github.io/" target="_blank" rel="noopener">Daehyeop Kim</a>, <a href="https://www.linkedin.com/in/seongyeop-kim-061b432b4" target="_blank" rel="noopener">Seongyeop Kim</a>, and Heekyung Song, from the course "Introduction and Practice of VR/AR" (Fall 2026) at Seoul National University.
+  <br>Automatically reconstructed in 3D from 2D images with AI tools.
+</div>
+
+<div id="views" class="panel">
+  <button data-view="1">Outside</button>
+  <button data-view="2">Inside</button>
+  <button data-view="3">From above</button>
+</div>
+
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const MODEL_URL = "PanopticStudio_Dome.glb";
+const WALK = 1.4, RUN = 4.0;          // m/s. 1.4 m/s is a normal walking pace.
+const TURN = 1.3, RISE = 1.0;         // rad/s, m/s
+const EYE = 1.6;                      // default eye height in meters
+
+const canvas = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8f9193);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 200);
+camera.rotation.order = "YXZ";
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(4, 9, 6);
+scene.add(sun);
+const lamp = new THREE.PointLight(0xfff2d8, 14, 0, 2);   // the ceiling light panel
+lamp.position.set(0, 3.7, 0);
+scene.add(lamp);
+
+// ---------- floor ----------
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(40, 96),
+  new THREE.MeshStandardMaterial({ color: 0x9a9c9f, roughness: 0.95, metalness: 0 })
+);
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+
+// ---------- scale references ----------
+const rulers = new THREE.Group();
+const person = new THREE.Group();
+scene.add(rulers, person);
+
+function label(text, height = 0.16, color = "#111418", bg = "rgba(255,255,255,0.88)") {
+  const pad = 14, font = "600 44px -apple-system, Helvetica Neue, Arial, sans-serif";
+  const c = document.createElement("canvas");
+  let g = c.getContext("2d");
+  g.font = font;
+  c.width = Math.ceil(g.measureText(text).width) + pad * 2;
+  c.height = 64;
+  g = c.getContext("2d");
+  g.font = font;
+  g.fillStyle = bg;
+  g.beginPath(); g.roundRect(0, 0, c.width, c.height, 14); g.fill();
+  g.fillStyle = color; g.textBaseline = "middle";
+  g.fillText(text, pad, c.height / 2 + 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true }));
+  s.scale.set(height * c.width / c.height, height, 1);
+  return s;
+}
+
+function buildFloorMarks() {
+  // 1 m grid
+  const grid = new THREE.GridHelper(24, 24, 0x4a4d52, 0x6f7276);
+  grid.position.y = 0.004;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.55;
+  rulers.add(grid);
+  // rings every 1 m from the center
+  for (let r = 1; r <= 3; r++) {
+    const pts = [];
+    for (let i = 0; i <= 128; i++) {
+      const a = i / 128 * Math.PI * 2;
+      pts.push(new THREE.Vector3(Math.sin(a) * r, 0.008, Math.cos(a) * r));
+    }
+    rulers.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: 0x1d4f91 })));
+    const l = label(r + " m from center", 0.11);
+    l.position.set(r * Math.sin(-0.5), 0.09, r * Math.cos(-0.5));
+    rulers.add(l);
+  }
+}
+
+function buildRod(height) {
+  // surveyor's rod: alternating 0.5 m bands, label every meter
+  const rod = new THREE.Group();
+  const n = Math.floor(height / 0.5);
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 12),
+      new THREE.MeshStandardMaterial({ color: i % 2 ? 0xf4f4f4 : 0xd23b2e, roughness: 0.6 }));
+    m.position.y = i * 0.5 + 0.25;
+    rod.add(m);
+  }
+  const rest = height - n * 0.5;
+  if (rest > 0.01) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, rest, 12),
+      new THREE.MeshStandardMaterial({ color: n % 2 ? 0xf4f4f4 : 0xd23b2e, roughness: 0.6 }));
+    m.position.y = n * 0.5 + rest / 2;
+    rod.add(m);
+  }
+  for (let h = 1; h <= Math.floor(height); h++) {
+    const l = label(h + " m", 0.12);
+    l.position.set(0.17, h, 0);
+    rod.add(l);
+  }
+  const top = label("ceiling " + height.toFixed(2) + " m", 0.12);
+  top.position.set(0.3, height - 0.14, 0);
+  rod.add(top);
+  rod.position.set(0, 0, 0);
+  rulers.add(rod);
+}
+
+function buildPerson() {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x2f6fb5, roughness: 0.85 });
+  const part = (geo, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); person.add(m); return m; };
+  part(new THREE.CapsuleGeometry(0.075, 0.70, 6, 12), -0.095, 0.425, 0);   // legs
+  part(new THREE.CapsuleGeometry(0.075, 0.70, 6, 12), 0.095, 0.425, 0);
+  part(new THREE.CapsuleGeometry(0.17, 0.30, 6, 16), 0, 1.13, 0);          // torso
+  part(new THREE.CapsuleGeometry(0.055, 0.52, 6, 12), -0.25, 1.06, 0);     // arms
+  part(new THREE.CapsuleGeometry(0.055, 0.52, 6, 12), 0.25, 1.06, 0);
+  part(new THREE.SphereGeometry(0.11, 20, 16), 0, 1.59, 0);                // head, top at 1.70 m
+  const l = label("1.70 m person", 0.12);
+  l.position.set(0, 1.86, 0);
+  person.add(l);
+  person.position.set(1.0, 0, -0.4);
+}
+
+// ---------- measurements taken from the model itself ----------
+let dome = null;
+const ray = new THREE.Raycaster();
+function hitDistance(origin, dir, far = 50) {
+  if (!dome) return null;
+  ray.set(origin, dir); ray.near = 0; ray.far = far;
+  const hits = ray.intersectObject(dome, true);
+  return hits.length ? hits[0].distance : null;
+}
+function measure() {
+  const box = new THREE.Box3().setFromObject(dome);
+  const up = hitDistance(new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(0, 1, 0));
+  const ceil = up === null ? null : up + 0.1;
+  return { ceil: ceil ?? box.max.y };
+}
+
+// ---------- camera state and views ----------
+const state = { x: 0, y: EYE, z: 7.0, yaw: 0, pitch: -0.03 };
+const VIEWS = {
+  "1": { x: 0, y: EYE, z: 7.0, yaw: 0, pitch: -0.03 },          // outside, facing the doorway
+  "2": { x: -1.2, y: EYE, z: -1.6, yaw: -2.47, pitch: -0.06 },   // inside, looking across toward the doorway
+  "3": { x: 0, y: 9.5, z: 0.01, yaw: 0, pitch: -Math.PI / 2 },  // straight down from above
+};
+// "From above" is an orbit view: dragging turns the camera around the dome center.
+let orbit = null;
+const ORBIT_TARGET = new THREE.Vector3(0, 1.5, 0);
+function setView(k) {
+  if (!VIEWS[k]) return;
+  Object.assign(state, VIEWS[k]);
+  orbit = k === "3" ? { az: 0, el: 1.35, r: 9.5 } : null;
+  canvas.focus();
+}
+document.querySelectorAll("#views button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+
+// ---------- input ----------
+const keys = new Set();
+const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyR", "KeyF", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
+  "ShiftLeft", "ShiftRight"]);
+window.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (MOVE_KEYS.has(e.code)) { keys.add(e.code); e.preventDefault(); return; }
+  if (e.repeat) return;
+  if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") setView(e.code.slice(-1));
+  else if (e.code === "KeyG") rulers.visible = !rulers.visible;
+  else if (e.code === "KeyP") person.visible = !person.visible;
+  else if (e.code === "KeyH") document.getElementById("help").classList.toggle("hidden");
+});
+window.addEventListener("keyup", e => keys.delete(e.code));
+window.addEventListener("blur", () => keys.clear());
+
+let drag = null;
+canvas.addEventListener("pointerdown", e => {
+  drag = { x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId); canvas.classList.add("dragging"); canvas.focus();
+});
+canvas.addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (orbit) {
+    orbit.az -= (e.clientX - drag.x) * 0.006;
+    orbit.el += (e.clientY - drag.y) * 0.006;
+  } else {
+    orbitWalkCamera((e.clientX - drag.x) * 0.006, (e.clientY - drag.y) * 0.006);
+  }
+  drag = { x: e.clientX, y: e.clientY };
+});
+// In the walking views a drag also turns the camera around the dome center and keeps it facing the center.
+function orbitWalkCamera(dAz, dEl) {
+  const ox = state.x - ORBIT_TARGET.x, oy = state.y - ORBIT_TARGET.y, oz = state.z - ORBIT_TARGET.z;
+  const r = Math.hypot(ox, oy, oz);
+  if (r < 0.25) {            // standing at the center: nothing to orbit around, so just look around
+    state.yaw -= dAz; state.pitch -= dEl;
+    return;
+  }
+  const az = Math.atan2(ox, oz) - dAz;
+  const minEl = Math.asin(Math.max(-1, Math.min(1, (0.15 - ORBIT_TARGET.y) / r)));
+  const el = Math.max(minEl, Math.min(Math.PI / 2 - 0.001, Math.asin(oy / r) + dEl));
+  state.x = ORBIT_TARGET.x + r * Math.cos(el) * Math.sin(az);
+  state.y = ORBIT_TARGET.y + r * Math.sin(el);
+  state.z = ORBIT_TARGET.z + r * Math.cos(el) * Math.cos(az);
+  state.yaw = az;            // facing the center
+  state.pitch = -el;
+}
+const endDrag = () => { drag = null; canvas.classList.remove("dragging"); };
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("wheel", e => {
+  if (!orbit) return;
+  orbit.r *= Math.exp(e.deltaY * 0.0012);
+  e.preventDefault();
+}, { passive: false });
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize);
+resize();
+
+// ---------- loop ----------
+const hEye = document.getElementById("h-eye"), hCenter = document.getElementById("h-center"),
+      hAhead = document.getElementById("h-ahead");
+const fwd = new THREE.Vector3();
+let last = performance.now(), hudAt = 0;
+
+function step(now) {
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  const speed = (keys.has("ShiftLeft") || keys.has("ShiftRight")) ? RUN : WALK;
+  const f = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
+  const s = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
+  if (orbit) {
+    // keyboard in the orbit view: arrows and A/D turn around the center, W/S and R/F zoom
+    const turn = (keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0) - s;
+    const tilt = (keys.has("ArrowUp") ? 1 : 0) - (keys.has("ArrowDown") ? 1 : 0);
+    const zoom = f + (keys.has("KeyF") ? 1 : 0) - (keys.has("KeyR") ? 1 : 0);
+    orbit.az -= turn * TURN * dt;
+    orbit.el += tilt * TURN * 0.8 * dt;
+    orbit.r -= zoom * speed * 2 * dt;
+    orbit.el = Math.max(0.03, Math.min(Math.PI / 2 - 0.001, orbit.el));
+    orbit.r = Math.max(1.5, Math.min(28, orbit.r));
+    state.x = ORBIT_TARGET.x + orbit.r * Math.cos(orbit.el) * Math.sin(orbit.az);
+    state.y = ORBIT_TARGET.y + orbit.r * Math.sin(orbit.el);
+    state.z = ORBIT_TARGET.z + orbit.r * Math.cos(orbit.el) * Math.cos(orbit.az);
+    camera.position.set(state.x, state.y, state.z);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(ORBIT_TARGET);
+    renderer.render(scene, camera);
+    updateHud(now);
+    requestAnimationFrame(step);
+    return;
+  }
+  if (f || s) {
+    const n = Math.hypot(f, s);
+    const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
+    state.x += (-sin * f + cos * s) / n * speed * dt;
+    state.z += (-cos * f - sin * s) / n * speed * dt;
+  }
+  state.yaw += ((keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0)) * TURN * dt;
+  state.pitch += ((keys.has("ArrowUp") ? 1 : 0) - (keys.has("ArrowDown") ? 1 : 0)) * TURN * 0.8 * dt;
+  state.y += ((keys.has("KeyR") ? 1 : 0) - (keys.has("KeyF") ? 1 : 0)) * RISE * (speed / WALK) * dt;
+  state.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, state.pitch));
+  state.y = Math.max(0.15, Math.min(12, state.y));
+  const lim = 30, rr = Math.hypot(state.x, state.z);
+  if (rr > lim) { state.x *= lim / rr; state.z *= lim / rr; }
+
+  camera.position.set(state.x, state.y, state.z);
+  camera.rotation.set(state.pitch, state.yaw, 0);
+  renderer.render(scene, camera);
+
+  updateHud(now);
+  requestAnimationFrame(step);
+}
+
+function updateHud(now) {
+  if (now - hudAt > 160) {
+    hudAt = now;
+    hEye.textContent = state.y.toFixed(2) + " m";
+    hCenter.textContent = Math.hypot(state.x, state.z).toFixed(2) + " m";
+    camera.getWorldDirection(fwd);
+    const d = hitDistance(camera.position, fwd, 60);
+    hAhead.textContent = d === null ? "none" : d.toFixed(2) + " m";
+  }
+}
+
+// ---------- load ----------
+const loading = document.getElementById("loading");
+new GLTFLoader().load(MODEL_URL, gltf => {
+  dome = gltf.scene;
+  dome.traverse(o => {
+    if (o.isMesh && o.material && o.material.name === "Ceiling_Light") {
+      o.material.emissive = new THREE.Color(0xfff2d8);
+      o.material.emissiveIntensity = 1.4;
+    }
+  });
+  scene.add(dome);
+  dome.updateMatrixWorld(true);
+  const { ceil } = measure();
+  buildFloorMarks();
+  buildRod(ceil);
+  buildPerson();
+  loading.classList.add("hidden");
+  canvas.focus();
+}, ev => {
+  if (ev.total) loading.textContent = "Loading the dome model… " + Math.round(ev.loaded / ev.total * 100) + "%";
+}, err => {
+  console.error(err);
+  loading.textContent = "The dome model could not be loaded. Check that " + MODEL_URL + " is next to this page.";
+});
+
+requestAnimationFrame(step);
+</script>
+</body>
+</html>
