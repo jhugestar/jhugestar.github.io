@@ -45,7 +45,23 @@
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: #8f9193; color: #17191c; font-size: 15px; z-index: 5; }
   .hidden { display: none !important; }
-  @media (max-width: 760px) { #help, #credit { display: none; } #title { max-width: 240px; } }
+  #info-toggle { display: none; }
+  /* Phones and other small screens: keep the scene clear. Only the title and the view buttons stay visible;
+     the details open on demand with the Info button. */
+  @media (max-width: 760px), (max-height: 520px) {
+    #hud, #help, #credit, #title > p, #dims { display: none; }
+    #title { top: 8px; left: 8px; right: auto; max-width: calc(100vw - 16px); padding: 7px 10px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+    #title h1 { margin: 0; font-size: 14px; }
+    #info-toggle { display: inline-block; padding: 3px 9px; font-size: 12px; }
+    #views { bottom: 8px; left: 8px; padding: 6px; }
+    body.info-open #title { right: 8px; max-height: calc(100vh - 150px); overflow-y: auto; }
+    body.info-open #title > p { display: block; flex-basis: 100%; }
+    body.info-open #dims { display: block; flex-basis: 100%; margin-top: 6px; padding-top: 6px; }
+    body.info-open #credit { display: block; left: 8px; right: 8px; bottom: 58px; max-width: none; text-align: left;
+      background: rgba(18, 20, 23, 0.78); color: #d6d8dc; border-radius: 10px; padding: 8px 10px; }
+  }
+  @media (pointer: coarse) { #help { display: none; } }
 </style>
 </head>
 <body>
@@ -55,6 +71,7 @@
 
 <div id="title" class="panel">
   <h1>Walk Through the Panoptic Studio</h1>
+  <button id="info-toggle" type="button" aria-expanded="false">Info</button>
   <p>A real-scale 3D model of the CMU Panoptic Studio dome.</p>
   <p id="ref">Joo et al., <a href="https://jhugestar.github.io/panoptic-studio" target="_blank" rel="noopener">Panoptic Studio</a>, TPAMI 2017.</p>
   <div id="dims">
@@ -267,15 +284,29 @@ const VIEWS = {
   "2": { x: -1.2, y: EYE, z: -1.6, yaw: -2.47, pitch: -0.06 },   // inside, looking across toward the doorway
   "3": { x: 0, y: 9.5, z: 0.01, yaw: 0, pitch: -Math.PI / 2 },  // straight down from above
 };
+// On a tall, narrow screen (a phone held upright) step back so the whole dome fits in view.
+function outsideDistance() {
+  const aspect = window.innerWidth / window.innerHeight;
+  return aspect < 1 ? Math.min(16, 5.8 / aspect) : 7.0;
+}
+state.z = outsideDistance();
+
 // "From above" is an orbit view: dragging turns the camera around the dome center.
 let orbit = null;
 const ORBIT_TARGET = new THREE.Vector3(0, 1.5, 0);
 function setView(k) {
   if (!VIEWS[k]) return;
   Object.assign(state, VIEWS[k]);
+  if (k === "1") state.z = outsideDistance();
   orbit = k === "3" ? { az: 0, el: 1.35, r: 9.5 } : null;
   canvas.focus();
 }
+const infoToggle = document.getElementById("info-toggle");
+infoToggle.addEventListener("click", () => {
+  const open = document.body.classList.toggle("info-open");
+  infoToggle.textContent = open ? "Hide" : "Info";
+  infoToggle.setAttribute("aria-expanded", String(open));
+});
 document.querySelectorAll("#views button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
 
 // ---------- input ----------
