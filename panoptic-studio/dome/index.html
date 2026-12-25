@@ -65,7 +65,7 @@
 </style>
 </head>
 <body>
-<canvas id="view" tabindex="0" aria-label="3D walk-through of the Panoptic Studio dome. Use W A S D to move and the arrow keys to look around."></canvas>
+<canvas id="view" tabindex="0" aria-label="3D walk-through of the Panoptic Studio dome. Use the arrow keys or W A S D to walk, and drag to look around."></canvas>
 
 <div id="loading">Loading the dome model…</div>
 
@@ -102,8 +102,7 @@
 
 <div id="help" class="panel">
   <table>
-    <tr><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></td><td>Walk</td></tr>
-    <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Look around</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Walk</td></tr>
     <tr><td><kbd>R</kbd> <kbd>F</kbd></td><td>Raise / lower your eyes</td></tr>
     <tr><td><kbd>Shift</kbd></td><td>Move faster</td></tr>
     <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>Outside / inside / from above</td></tr>
@@ -384,15 +383,14 @@ let last = performance.now(), hudAt = 0;
 function step(now) {
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   const speed = (keys.has("ShiftLeft") || keys.has("ShiftRight")) ? RUN : WALK;
-  const f = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
-  const s = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
+  // the arrow keys walk, the same as W A S D; looking around is done with the mouse
+  const f = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
+  const s = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
   if (orbit) {
-    // keyboard in the orbit view: arrows and A/D turn around the center, W/S and R/F zoom
-    const turn = (keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0) - s;
-    const tilt = (keys.has("ArrowUp") ? 1 : 0) - (keys.has("ArrowDown") ? 1 : 0);
+    // keyboard in the orbit view: left/right turn around the center, up/down and R/F zoom
+    const turn = -s;
     const zoom = f + (keys.has("KeyF") ? 1 : 0) - (keys.has("KeyR") ? 1 : 0);
     orbit.az -= turn * TURN * dt;
-    orbit.el += tilt * TURN * 0.8 * dt;
     orbit.r -= zoom * speed * 2 * dt;
     orbit.el = Math.max(0.03, Math.min(Math.PI / 2 - 0.001, orbit.el));
     orbit.r = Math.max(1.5, Math.min(28, orbit.r));
@@ -413,8 +411,6 @@ function step(now) {
     state.x += (-sin * f + cos * s) / n * speed * dt;
     state.z += (-cos * f - sin * s) / n * speed * dt;
   }
-  state.yaw += ((keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0)) * TURN * dt;
-  state.pitch += ((keys.has("ArrowUp") ? 1 : 0) - (keys.has("ArrowDown") ? 1 : 0)) * TURN * 0.8 * dt;
   state.y += ((keys.has("KeyR") ? 1 : 0) - (keys.has("KeyF") ? 1 : 0)) * RISE * (speed / WALK) * dt;
   state.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, state.pitch));
   state.y = Math.max(0.15, Math.min(12, state.y));
